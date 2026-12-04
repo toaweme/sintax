@@ -31,16 +31,16 @@ var moment = time.Date(2024, 3, 14, 9, 30, 5, 0, time.UTC)
 // a reminder date is worked out at the point it is needed rather than stored on
 // the row.
 func ExampleAddDays() {
-	fmt.Println(render(`{{ today | add_days:14 | date:'Y-m-d' }}`, map[string]any{
-		"today": moment,
+	fmt.Println(render(`{{ now | add_days:14 | date:'Y-m-d' }}`, map[string]any{
+		"now": moment,
 	}))
 	// Output: 2024-03-28
 }
 
 // ExampleAddDays_back shifts a date back, since the amount is signed.
 func ExampleAddDays_back() {
-	fmt.Println(render(`{{ today | add_days:-7 | date:'Y-m-d' }}`, map[string]any{
-		"today": moment,
+	fmt.Println(render(`{{ now | add_days:-7 | date:'Y-m-d' }}`, map[string]any{
+		"now": moment,
 	}))
 	// Output: 2024-03-07
 }
@@ -65,8 +65,8 @@ func ExampleAddYears() {
 
 // ExampleDaysBetween counts the days left, the number a notice reads out.
 func ExampleDaysBetween() {
-	fmt.Println(render(`expires in {{ today | days_between:expires_at }} days`, map[string]any{
-		"today":      moment,
+	fmt.Println(render(`expires in {{ now | days_between:expires_at }} days`, map[string]any{
+		"now":        moment,
 		"expires_at": time.Date(2024, 3, 26, 0, 0, 0, 0, time.UTC),
 	}))
 	// Output: expires in 12 days
