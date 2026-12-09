@@ -425,7 +425,7 @@ func (r *TokenRenderer) renderVariable(token Token, vars map[string]any) (any, e
 	}
 
 	if token.Type() == VariableToken {
-		varValue, found, err := resolveVarName(vars, token.Name())
+		varValue, found, err := Lookup(vars, token.Name())
 		if err != nil {
 			return nil, err
 		}
@@ -453,7 +453,7 @@ func (r *TokenRenderer) renderVariable(token Token, vars map[string]any) (any, e
 	} else if isQuotedWith(varName, `'`) {
 		varValue, varExists = unquote(varName, `'`), true
 	} else {
-		varValue, varExists, walkErr = resolveVarName(vars, varName)
+		varValue, varExists, walkErr = Lookup(vars, varName)
 	}
 	// a terminal walk failure says the template asked for a path into something
 	// that has no paths, which no downstream default answers.
@@ -505,7 +505,7 @@ func (r *TokenRenderer) renderVariable(token Token, vars map[string]any) (any, e
 				if !ok {
 					return nil, fmt.Errorf("function arg: %w: %s", ErrVariableNotFound, arg.Value)
 				}
-				argValue, argFound, argErr := resolveVarName(vars, varName)
+				argValue, argFound, argErr := Lookup(vars, varName)
 				if argErr != nil {
 					return nil, fmt.Errorf("failed to resolve argument %q of %q: %w", varName, fn.Name, argErr)
 				}
@@ -568,28 +568,23 @@ func (r *TokenRenderer) renderVariable(token Token, vars map[string]any) (any, e
 	return varValue, missed
 }
 
-// resolveVarName reads name out of the flat variable map, and only when nothing
-// is stored under the whole name does it read the name as a dotted path.
+// Lookup reads name out of vars the way a template reads it. A value stored
+// under the whole name wins, because a producer is free to store a value under
+// a key that contains dots, as a pipeline does with a step's outputs. Only when
+// no such key exists is the name split into dotted prefixes, longest first, and
+// the remainder walked into the first prefix that holds a value, through the
+// same key lookup the key modifier uses.
 //
-// The flat hit always wins because a producer is free to store a value under a
-// key that contains dots. A pipeline publishes a step's outputs as "step.field",
-// so that name has to keep meaning the value it was stored under rather than
-// suddenly meaning "field inside step". Only when no such key exists is the name
-// split, trying successively shorter dot-prefixes, longest first, and walking
-// whatever is left into the value the prefix found. So file_row.record.project_id
-// reaches the flat key file_row.record and reads project_id out of it.
+// The first prefix that holds a value owns the answer. A walk that runs out from
+// there is a miss rather than a retry with a shorter prefix, so one name
+// resolves through one path whatever else vars holds.
 //
-// The first prefix that hits owns the answer. A walk that runs out from there is
-// a miss rather than a retry with a shorter prefix, so one name resolves through
-// one path no matter what else the map happens to hold.
-//
-// found reports whether any key answered at all, which is the plain
-// missing-variable case the callers already handle. A non-nil error means a walk
-// started and failed, either a miss the pipeline can still answer or a terminal
-// failure it cannot.
-func resolveVarName(vars map[string]any, name string) (any, bool, error) {
-	if value, ok := vars[name]; ok {
-		return value, true, nil
+// found reports whether any key answered. A non-nil error means a walk started
+// and failed, either a miss a modifier such as default can answer or a terminal
+// failure such as walking into plain text.
+func Lookup(vars map[string]any, name string) (value any, found bool, err error) {
+	if stored, ok := vars[name]; ok {
+		return stored, true, nil
 	}
 
 	for cut := strings.LastIndex(name, "."); cut > 0; cut = strings.LastIndex(name[:cut], ".") {
@@ -597,11 +592,11 @@ func resolveVarName(vars map[string]any, name string) (any, bool, error) {
 		if !ok {
 			continue
 		}
-		value, err := walkVarPath(head, name[cut+1:])
-		if err != nil {
-			return nil, false, err
+		walked, walkErr := walkVarPath(head, name[cut+1:])
+		if walkErr != nil {
+			return nil, false, walkErr
 		}
-		return value, true, nil
+		return walked, true, nil
 	}
 
 	return nil, false, nil
